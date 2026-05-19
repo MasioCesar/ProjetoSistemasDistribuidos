@@ -20,6 +20,20 @@ npm test
 
 Os testes usam mocks e nao chamam a AWS.
 
+## Swagger
+
+Com o backend rodando, acesse:
+
+```text
+http://localhost:3001/docs
+```
+
+O contrato OpenAPI fica em:
+
+```text
+http://localhost:3001/openapi.json
+```
+
 ## Rotas
 
 - `GET /health`: verifica se a API esta no ar.

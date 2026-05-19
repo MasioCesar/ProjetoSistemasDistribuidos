@@ -37,3 +37,10 @@ export function sendJson(res, statusCode, body) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   return res.end(JSON.stringify(body));
 }
+
+export function sendHtml(res, statusCode, html) {
+  res.statusCode = statusCode;
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.end(html);
+}

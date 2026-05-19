@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
-import { parseJsonBody, sendJson } from './http/http.js';
+import { parseJsonBody, sendHtml, sendJson } from './http/http.js';
 import { createAuthController } from './controllers/authController.js';
+import { createOpenApiSpec, createSwaggerHtml } from './docs/openapi.js';
 
 export function createApp({ authService, config }) {
   const authController = createAuthController({ authService, config });
@@ -16,6 +17,14 @@ export function createApp({ authService, config }) {
 
       if (routeKey === 'GET /health') {
         return sendJson(res, 200, { status: 'ok' });
+      }
+
+      if (routeKey === 'GET /openapi.json') {
+        return sendJson(res, 200, createOpenApiSpec(config));
+      }
+
+      if (routeKey === 'GET /docs') {
+        return sendHtml(res, 200, createSwaggerHtml());
       }
 
       const body = await parseJsonBody(req);

@@ -34,6 +34,30 @@ test('GET /auth/config retorna configuracao publica do Cognito', async () => {
   });
 });
 
+test('GET /openapi.json retorna contrato OpenAPI', async () => {
+  await withServer(createFakeService(), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/openapi.json`);
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.openapi, '3.0.3');
+    assert.ok(body.paths['/auth/login']);
+    assert.ok(body.components.schemas.LoginRequest);
+  });
+});
+
+test('GET /docs retorna Swagger UI', async () => {
+  await withServer(createFakeService(), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/docs`);
+    const body = await response.text();
+
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /text\/html/);
+    assert.match(body, /SwaggerUIBundle/);
+    assert.match(body, /\/openapi\.json/);
+  });
+});
+
 test('GET /auth/hosted-ui-urls retorna URLs para login social e logout', async () => {
   await withServer(createFakeService(), async (baseUrl) => {
     const response = await fetch(`${baseUrl}/auth/hosted-ui-urls`);
