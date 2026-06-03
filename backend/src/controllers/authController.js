@@ -62,6 +62,16 @@ export function createAuthController({ authService, config }) {
       };
     },
 
+    async resendConfirmationCode(body) {
+      requireFields(body, ['email']);
+      const result = await authService.resendConfirmationCode(body);
+
+      return {
+        statusCode: 200,
+        body: result
+      };
+    },
+
     async login(body) {
       requireFields(body, ['email', 'password']);
       const result = await authService.login(body);
@@ -73,9 +83,39 @@ export function createAuthController({ authService, config }) {
       };
     },
 
+    async startMfaSetup(body) {
+      requireFields(body, ['accessToken']);
+      const result = await authService.startMfaSetup(body);
+
+      return {
+        statusCode: 200,
+        body: result
+      };
+    },
+
+    async confirmMfaSetup(body) {
+      requireFields(body, ['accessToken', 'code']);
+      const result = await authService.confirmMfaSetup(body);
+
+      return {
+        statusCode: 200,
+        body: result
+      };
+    },
+
     async respondToMfa(body) {
       requireFields(body, ['email', 'code', 'session', 'challengeName']);
       const result = await authService.respondToMfa(body);
+
+      return {
+        statusCode: 200,
+        body: result
+      };
+    },
+
+    async exchangeOAuthCode(body) {
+      requireFields(body, ['code', 'redirectUri']);
+      const result = await authService.exchangeOAuthCode(body);
 
       return {
         statusCode: 200,

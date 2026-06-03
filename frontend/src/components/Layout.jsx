@@ -12,6 +12,7 @@ import {
 const NAV = [
   { to: '/dashboard', label: 'Dashboard', Icon: LayoutDashboard },
   { to: '/sessions',  label: 'Sessões',   Icon: Monitor },
+  { to: '/mfa-setup', label: 'Segurança', Icon: ShieldCheck },
 ];
 
 export default function Layout() {
@@ -20,8 +21,8 @@ export default function Layout() {
   const isAdmin = user?.role === 'Admin';
 
   async function handleLogout() {
-    await logout();
-    navigate('/login', { replace: true });
+    const redirected = await logout();
+    if (!redirected) navigate('/login', { replace: true });
   }
 
   return (

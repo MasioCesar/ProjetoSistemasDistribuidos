@@ -12,3 +12,7 @@ export function badRequest(message) {
 export function unauthorized(message = 'Credenciais invalidas.') {
   return new HttpError(401, message);
 }
+
+export function forbidden(message = 'Acesso negado.') {
+  return new HttpError(403, message);
+}

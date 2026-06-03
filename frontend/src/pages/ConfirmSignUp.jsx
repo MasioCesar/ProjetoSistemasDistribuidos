@@ -1,6 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { confirmSignUp as apiConfirmSignUp } from '../api/auth';
+import {
+  confirmSignUp as apiConfirmSignUp,
+  resendConfirmationCode as apiResendCode,
+} from '../api/auth';
 import { Mail, CheckCircle2 } from 'lucide-react';
 
 function Glow() {
@@ -28,9 +31,35 @@ export default function ConfirmSignUp() {
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
   const [done, setDone]       = useState(false);
+  const [cooldown, setCooldown] = useState(0); // seconds left before resend is allowed
+  const [resendMsg, setResendMsg] = useState('');
   const refs                  = useRef([]);
 
   useEffect(() => { refs.current[0]?.focus(); }, []);
+
+  // Tick down the resend cooldown.
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const id = setTimeout(() => setCooldown(c => c - 1), 1000);
+    return () => clearTimeout(id);
+  }, [cooldown]);
+
+  async function handleResend() {
+    if (cooldown > 0 || !email) return;
+    setResendMsg('');
+    setError('');
+    try {
+      const res = await apiResendCode({ email });
+      if (res.status === 200) {
+        setResendMsg('Novo código enviado para o seu e-mail.');
+        setCooldown(30);
+      } else {
+        setError(res.data?.error ?? 'Não foi possível reenviar o código.');
+      }
+    } catch {
+      setError('Erro de conexão ao reenviar o código.');
+    }
+  }
 
   /* ── Digit management ──────────────────────────────────────────── */
   function updateDigit(i, raw) {
@@ -173,6 +202,13 @@ export default function ConfirmSignUp() {
               </div>
             )}
 
+            {resendMsg && (
+              <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-neon-cyan/10 border border-neon-cyan/25">
+                <span className="w-1.5 h-1.5 rounded-full bg-neon-cyan shrink-0" />
+                <p className="text-neon-cyan text-xs leading-snug">{resendMsg}</p>
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={loading || !full}
@@ -184,6 +220,16 @@ export default function ConfirmSignUp() {
                 ? <span className="w-4 h-4 border-2 border-noir-bg border-t-transparent rounded-full animate-spin" />
                 : 'Confirmar Cadastro'
               }
+            </button>
+
+            <button
+              type="button"
+              onClick={handleResend}
+              disabled={cooldown > 0 || !email}
+              className="w-full text-xs text-noir-muted hover:text-neon-cyan
+                disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              {cooldown > 0 ? `Reenviar código em ${cooldown}s` : 'Reenviar código'}
             </button>
           </form>
         </div>

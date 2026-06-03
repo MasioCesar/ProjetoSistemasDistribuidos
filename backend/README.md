@@ -41,6 +41,7 @@ http://localhost:3001/openapi.json
 - `GET /auth/hosted-ui-urls`: retorna URLs do Hosted UI para login social e logout.
 - `POST /auth/signup`: cadastra usuario no Cognito.
 - `POST /auth/confirm-signup`: confirma cadastro com codigo enviado por email/SMS.
+- `POST /auth/resend-code`: reenvia o codigo de confirmacao de cadastro.
 - `POST /auth/login`: autentica usuario.
 - `POST /auth/respond-to-mfa`: responde desafio MFA.
 - `POST /auth/forgot-password`: solicita redefinicao de senha.
@@ -71,6 +72,7 @@ http://localhost:3001/openapi.json
 ## Configuracao Cognito sugerida para a entrega
 
 Mais detalhes em `docs/cognito.md`.
+Autorizacao por grupos em `docs/autorizacao-grupos-cognito.md`.
 
 - User Pool com login por email.
 - Politica de senha com minimo de 8 caracteres, maiuscula, minuscula, numero e simbolo.
