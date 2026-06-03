@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme {
+  --color-noir-bg: #0F0F13;
+  --color-noir-surface: #1A1A24;
+  --color-neon-pink: #FF3366;
+  --color-neon-cyan: #00DFD8;
+  --color-noir-text: #F8F9FA;
+  --color-noir-muted: #9CA3AF;
+}
+
+body {
+  background-color: var(--color-noir-bg);
+  color: var(--color-noir-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
