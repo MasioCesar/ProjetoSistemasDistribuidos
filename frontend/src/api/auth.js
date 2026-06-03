@@ -21,6 +21,10 @@ export const signUp = ({ email, password, name }) =>
 export const confirmSignUp = ({ email, code }) =>
   api.post('/auth/confirm-signup', { email, code });
 
+/** POST /auth/resend-code  →  200 { delivery } | 400 ErrorResponse */
+export const resendConfirmationCode = ({ email }) =>
+  api.post('/auth/resend-code', { email });
+
 /**
  * POST /auth/login
  * 200 AuthTokensResponse | 202 MfaChallengeResponse | 400 | 401 ErrorResponse
@@ -34,6 +38,17 @@ export const login = ({ email, password }) =>
  */
 export const respondToMfa = ({ email, code, session, challengeName }) =>
   api.post('/auth/respond-to-mfa', { email, code, session, challengeName });
+
+export const exchangeOAuthCode = ({ code, redirectUri }) =>
+  api.post('/auth/oauth/token', { code, redirectUri });
+
+/** POST /auth/mfa/associate  →  200 { secretCode } | 400 ErrorResponse */
+export const startMfaSetup = (accessToken) =>
+  api.post('/auth/mfa/associate', { accessToken });
+
+/** POST /auth/mfa/verify  →  200 { mfaEnabled } | 400 ErrorResponse */
+export const confirmMfaSetup = ({ accessToken, code }) =>
+  api.post('/auth/mfa/verify', { accessToken, code });
 
 /** POST /auth/forgot-password  →  200 | 400 ErrorResponse */
 export const forgotPassword = ({ email }) =>
@@ -57,3 +72,24 @@ export const getHostedUiUrls = () => api.get('/auth/hosted-ui-urls');
 
 /** GET /health  →  200 HealthResponse */
 export const healthCheck = () => api.get('/health');
+
+export const getMe = (accessToken) =>
+  api.get('/auth/me', {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+export const getSecuritySummary = (accessToken) =>
+  api.get('/admin/security-summary', {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+export const getSecurityLogs = (accessToken) =>
+  api.get('/admin/security-logs', {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });

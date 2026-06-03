@@ -5,6 +5,10 @@ import {
   ConfirmSignUpCommand,
   InitiateAuthCommand,
   RespondToAuthChallengeCommand,
+  ResendConfirmationCodeCommand,
+  AssociateSoftwareTokenCommand,
+  VerifySoftwareTokenCommand,
+  SetUserMFAPreferenceCommand,
   ForgotPasswordCommand,
   ConfirmForgotPasswordCommand,
   GlobalSignOutCommand,
@@ -43,6 +47,16 @@ export function createCognitoAuthService({ config, client }) {
       return { confirmed: true };
     },
 
+    async resendConfirmationCode({ email }) {
+      const response = await sendCognito(cognitoClient, new ResendConfirmationCodeCommand({
+        ClientId: config.cognitoClientId,
+        SecretHash: getSecretHash(config, email),
+        Username: email
+      }));
+
+      return { delivery: response.CodeDeliveryDetails };
+    },
+
     async login({ email, password }) {
       const response = await sendCognito(cognitoClient, new InitiateAuthCommand({
         AuthFlow: 'USER_PASSWORD_AUTH',
@@ -65,6 +79,33 @@ export function createCognitoAuthService({ config, client }) {
       return mapAuthResult(response.AuthenticationResult);
     },
 
+    async startMfaSetup({ accessToken }) {
+      const response = await sendCognito(cognitoClient, new AssociateSoftwareTokenCommand({
+        AccessToken: accessToken
+      }));
+
+      return { secretCode: response.SecretCode };
+    },
+
+    async confirmMfaSetup({ accessToken, code, deviceName }) {
+      const verification = await sendCognito(cognitoClient, new VerifySoftwareTokenCommand({
+        AccessToken: accessToken,
+        UserCode: code,
+        FriendlyDeviceName: deviceName || 'Authenticator'
+      }));
+
+      if (verification.Status !== 'SUCCESS') {
+        throw badRequest('Nao foi possivel verificar o codigo TOTP.');
+      }
+
+      await sendCognito(cognitoClient, new SetUserMFAPreferenceCommand({
+        AccessToken: accessToken,
+        SoftwareTokenMfaSettings: { Enabled: true, PreferredMfa: true }
+      }));
+
+      return { mfaEnabled: true };
+    },
+
     async respondToMfa({ email, code, session, challengeName }) {
       const mfaCodeField = challengeName === 'SMS_MFA' ? 'SMS_MFA_CODE' : 'SOFTWARE_TOKEN_MFA_CODE';
       const response = await sendCognito(cognitoClient, new RespondToAuthChallengeCommand({
@@ -79,6 +120,48 @@ export function createCognitoAuthService({ config, client }) {
       }));
 
       return mapAuthResult(response.AuthenticationResult);
+    },
+
+    async exchangeOAuthCode({ code, redirectUri }) {
+      if (!config.cognitoDomain) {
+        throw badRequest('Configure COGNITO_DOMAIN para usar OAuth.');
+      }
+
+      const tokenUrl = new URL('/oauth2/token', config.cognitoDomain);
+      const params = new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: config.cognitoClientId,
+        code,
+        redirect_uri: redirectUri
+      });
+
+      const headers = {
+        'Content-Type': 'application/x-www-form-urlencoded'
+      };
+
+      if (config.cognitoClientSecret) {
+        headers.Authorization = `Basic ${Buffer.from(`${config.cognitoClientId}:${config.cognitoClientSecret}`).toString('base64')}`;
+      }
+
+      const response = await fetch(tokenUrl, {
+        method: 'POST',
+        headers,
+        body: params
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw badRequest(data.error_description || data.error || 'Nao foi possivel trocar code por tokens.');
+      }
+
+      return {
+        accessToken: data.access_token,
+        idToken: data.id_token,
+        refreshToken: data.refresh_token,
+        expiresIn: data.expires_in,
+        tokenType: data.token_type
+      };
     },
 
     async forgotPassword({ email }) {
@@ -191,6 +274,18 @@ function mapCognitoError(error) {
 
   if (code === 'InvalidParameterException') {
     return badRequest(error.message || 'Parametro invalido para o Cognito.');
+  }
+
+  if (code === 'EnableSoftwareTokenMFAException') {
+    return badRequest('Codigo TOTP invalido. Use o codigo atual do aplicativo.');
+  }
+
+  if (code === 'ConcurrentModificationException') {
+    return badRequest('Cadastro de MFA em andamento. Recarregue a pagina e tente novamente.');
+  }
+
+  if (code === 'LimitExceededException') {
+    return badRequest('Muitas tentativas. Aguarde alguns instantes e tente novamente.');
   }
 
   return error;

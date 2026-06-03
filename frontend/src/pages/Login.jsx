@@ -1,8 +1,62 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { login as apiLogin, respondToMfa as apiRespondToMfa } from '../api/auth';
+import {
+  login as apiLogin,
+  respondToMfa as apiRespondToMfa,
+  getHostedUiUrls,
+} from '../api/auth';
 import { Eye, EyeOff, Zap, ShieldCheck, ArrowLeft } from 'lucide-react';
+
+/* ── Social login (Cognito Hosted UI) ───────────────────────────────────────
+ * Fetches the authorize URL from the backend, appends identity_provider so the
+ * user goes straight to Google/Facebook, and redirects the whole tab there.
+ * The provider returns to /auth/callback, handled by AuthCallback.jsx.            */
+async function startSocialLogin(provider, onError) {
+  try {
+    const res = await getHostedUiUrls();
+    if (res.status !== 200 || !res.data?.authorizationUrl) {
+      onError('Login social não configurado no backend.');
+      return;
+    }
+    const url = new URL(res.data.authorizationUrl);
+    url.searchParams.set('identity_provider', provider); // 'Google' | 'Facebook'
+    url.searchParams.set('prompt', 'select_account');    // sempre mostra o seletor de conta
+    window.location.assign(url.toString());
+  } catch {
+    onError('Não foi possível iniciar o login social.');
+  }
+}
+
+function SocialButtons({ onError }) {
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-3">
+        <span className="h-px flex-1 bg-white/10" />
+        <span className="text-[10px] uppercase tracking-widest text-noir-muted/60">ou</span>
+        <span className="h-px flex-1 bg-white/10" />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => startSocialLogin('Google', onError)}
+          className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-white/10
+            text-sm text-noir-text hover:bg-white/5 transition-colors"
+        >
+          <span className="font-bold text-[#4285F4]">G</span> Google
+        </button>
+        <button
+          type="button"
+          onClick={() => startSocialLogin('Facebook', onError)}
+          className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-white/10
+            text-sm text-noir-text hover:bg-white/5 transition-colors"
+        >
+          <span className="font-bold text-[#1877F2]">f</span> Facebook
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /* ── Shared UI atoms ─────────────────────────────────────────────────────── */
 
@@ -127,6 +181,14 @@ function CredentialsForm({ onSuccess, onMfa }) {
         {loading ? <Spinner /> : 'Entrar'}
       </button>
 
+      <div className="text-center">
+        <Link to="/forgot-password" className="text-xs text-noir-muted hover:text-neon-cyan transition-colors">
+          Esqueceu a senha?
+        </Link>
+      </div>
+
+      <SocialButtons onError={setError} />
+
       <p className="text-center text-xs text-noir-muted">
         Não tem conta?{' '}
         <Link to="/signup" className="text-neon-cyan hover:underline font-medium">
@@ -234,8 +296,8 @@ export default function Login() {
   const [step, setStep]         = useState('credentials'); // 'credentials' | 'mfa'
   const [challenge, setChallenge] = useState(null);
 
-  function handleSuccess(tokensData) {
-    loginWithTokens(tokensData);
+  async function handleSuccess(tokensData) {
+    await loginWithTokens(tokensData);
     navigate(returnTo, { replace: true });
   }
 

@@ -70,6 +70,60 @@ test('GET /auth/hosted-ui-urls retorna URLs para login social e logout', async (
   });
 });
 
+test('GET /auth/me exige token Bearer', async () => {
+  await withServer(createFakeService(), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/auth/me`);
+    const body = await response.json();
+
+    assert.equal(response.status, 401);
+    assert.match(body.error, /Token Bearer/);
+  });
+});
+
+test('GET /auth/me retorna usuario validado pelo backend', async () => {
+  await withServer(createFakeService(), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/auth/me`, {
+      headers: {
+        Authorization: 'Bearer admin-token'
+      }
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.user.role, 'Admin');
+    assert.deepEqual(body.user.groups, ['Admin']);
+  });
+});
+
+test('GET /admin/security-logs bloqueia usuario sem grupo Admin', async () => {
+  await withServer(createFakeService(), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/admin/security-logs`, {
+      headers: {
+        Authorization: 'Bearer trader-token'
+      }
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 403);
+    assert.match(body.error, /Admin/);
+  });
+});
+
+test('GET /admin/security-logs permite usuario Admin', async () => {
+  await withServer(createFakeService(), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/admin/security-logs`, {
+      headers: {
+        Authorization: 'Bearer admin-token'
+      }
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.source, 'mock');
+    assert.ok(Array.isArray(body.events));
+  });
+});
+
 test('POST /auth/signup valida campos obrigatorios', async () => {
   await withServer(createFakeService(), async (baseUrl) => {
     const response = await postJson(`${baseUrl}/auth/signup`, { email: 'aluno@example.com' });
@@ -92,6 +146,50 @@ test('POST /auth/signup cadastra usuario', async () => {
     assert.equal(response.status, 201);
     assert.equal(body.confirmed, false);
     assert.equal(body.delivery.DeliveryMedium, 'EMAIL');
+  });
+});
+
+test('POST /auth/resend-code valida campo email', async () => {
+  await withServer(createFakeService(), async (baseUrl) => {
+    const response = await postJson(`${baseUrl}/auth/resend-code`, {});
+    const body = await response.json();
+
+    assert.equal(response.status, 400);
+    assert.match(body.error, /email/);
+  });
+});
+
+test('POST /auth/resend-code reenvia o codigo de confirmacao', async () => {
+  await withServer(createFakeService(), async (baseUrl) => {
+    const response = await postJson(`${baseUrl}/auth/resend-code`, { email: 'aluno@example.com' });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.delivery.DeliveryMedium, 'EMAIL');
+  });
+});
+
+test('POST /auth/forgot-password envia codigo de recuperacao', async () => {
+  await withServer(createFakeService(), async (baseUrl) => {
+    const response = await postJson(`${baseUrl}/auth/forgot-password`, { email: 'aluno@example.com' });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.delivery.DeliveryMedium, 'EMAIL');
+  });
+});
+
+test('POST /auth/confirm-forgot-password redefine a senha', async () => {
+  await withServer(createFakeService(), async (baseUrl) => {
+    const response = await postJson(`${baseUrl}/auth/confirm-forgot-password`, {
+      email: 'aluno@example.com',
+      code: '123456',
+      newPassword: 'NovaSenhaForte123!'
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.passwordChanged, true);
   });
 });
 
@@ -120,6 +218,39 @@ test('POST /auth/login retorna 202 quando Cognito exige MFA', async () => {
     assert.equal(response.status, 202);
     assert.equal(body.challengeName, 'SOFTWARE_TOKEN_MFA');
     assert.equal(body.session, 'mfa-session');
+  });
+});
+
+test('POST /auth/mfa/associate exige accessToken', async () => {
+  await withServer(createFakeService(), async (baseUrl) => {
+    const response = await postJson(`${baseUrl}/auth/mfa/associate`, {});
+    const body = await response.json();
+
+    assert.equal(response.status, 400);
+    assert.match(body.error, /accessToken/);
+  });
+});
+
+test('POST /auth/mfa/associate retorna o segredo TOTP', async () => {
+  await withServer(createFakeService(), async (baseUrl) => {
+    const response = await postJson(`${baseUrl}/auth/mfa/associate`, { accessToken: 'access-token' });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.secretCode, 'JBSWY3DPEHPK3PXP');
+  });
+});
+
+test('POST /auth/mfa/verify ativa o MFA', async () => {
+  await withServer(createFakeService(), async (baseUrl) => {
+    const response = await postJson(`${baseUrl}/auth/mfa/verify`, {
+      accessToken: 'access-token',
+      code: '123456'
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.mfaEnabled, true);
   });
 });
 
@@ -163,6 +294,9 @@ function createFakeService({ mfaRequired = false } = {}) {
     async confirmSignUp() {
       return { confirmed: true };
     },
+    async resendConfirmationCode() {
+      return { delivery: { DeliveryMedium: 'EMAIL', Destination: 'a***@example.com' } };
+    },
     async login() {
       if (mfaRequired) {
         return {
@@ -179,6 +313,12 @@ function createFakeService({ mfaRequired = false } = {}) {
         expiresIn: 3600,
         tokenType: 'Bearer'
       };
+    },
+    async startMfaSetup() {
+      return { secretCode: 'JBSWY3DPEHPK3PXP' };
+    },
+    async confirmMfaSetup() {
+      return { mfaEnabled: true };
     },
     async respondToMfa() {
       return {
@@ -202,7 +342,7 @@ function createFakeService({ mfaRequired = false } = {}) {
 }
 
 async function withServer(authService, callback) {
-  const app = createApp({ authService, config });
+  const app = createApp({ authService, config, tokenVerifier: createFakeTokenVerifier() });
 
   await new Promise((resolve) => app.listen(0, resolve));
 
@@ -213,6 +353,40 @@ async function withServer(authService, callback) {
   } finally {
     await new Promise((resolve) => app.close(resolve));
   }
+}
+
+function createFakeTokenVerifier() {
+  return {
+    async verify(token) {
+      if (token === 'admin-token') {
+        return {
+          sub: 'admin-sub',
+          username: 'admin',
+          email: 'admin@example.com',
+          name: 'Admin',
+          groups: ['Admin'],
+          role: 'Admin',
+          tokenUse: 'access'
+        };
+      }
+
+      if (token === 'trader-token') {
+        return {
+          sub: 'trader-sub',
+          username: 'trader',
+          email: 'trader@example.com',
+          name: 'Trader',
+          groups: ['Trader'],
+          role: 'Trader',
+          tokenUse: 'access'
+        };
+      }
+
+      const error = new Error('Token invalido.');
+      error.statusCode = 401;
+      throw error;
+    }
+  };
 }
 
 function postJson(url, body) {

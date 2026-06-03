@@ -20,6 +20,10 @@ export function createOpenApiSpec(config) {
       {
         name: 'System',
         description: 'Rotas operacionais'
+      },
+      {
+        name: 'Admin',
+        description: 'Rotas protegidas por grupo Cognito'
       }
     ],
     paths: {
@@ -58,6 +62,41 @@ export function createOpenApiSpec(config) {
           }
         }
       },
+      '/auth/me': {
+        get: {
+          tags: ['Auth'],
+          summary: 'Retorna usuario autenticado apos validar JWT no backend',
+          security: [{ bearerAuth: [] }],
+          responses: {
+            200: jsonResponse('Usuario autenticado', 'MeResponse'),
+            401: jsonResponse('Token ausente ou invalido', 'ErrorResponse')
+          }
+        }
+      },
+      '/admin/security-summary': {
+        get: {
+          tags: ['Admin'],
+          summary: 'Resumo de seguranca restrito ao grupo Admin',
+          security: [{ bearerAuth: [] }],
+          responses: {
+            200: jsonResponse('Resumo de seguranca', 'SecuritySummaryResponse'),
+            401: jsonResponse('Token ausente ou invalido', 'ErrorResponse'),
+            403: jsonResponse('Usuario sem grupo Admin', 'ErrorResponse')
+          }
+        }
+      },
+      '/admin/security-logs': {
+        get: {
+          tags: ['Admin'],
+          summary: 'Logs de seguranca restritos ao grupo Admin',
+          security: [{ bearerAuth: [] }],
+          responses: {
+            200: jsonResponse('Eventos de seguranca', 'SecurityLogsResponse'),
+            401: jsonResponse('Token ausente ou invalido', 'ErrorResponse'),
+            403: jsonResponse('Usuario sem grupo Admin', 'ErrorResponse')
+          }
+        }
+      },
       '/auth/signup': {
         post: {
           tags: ['Auth'],
@@ -77,6 +116,17 @@ export function createOpenApiSpec(config) {
           responses: {
             200: jsonResponse('Cadastro confirmado', 'ConfirmSignUpResponse'),
             400: jsonResponse('Codigo invalido ou expirado', 'ErrorResponse')
+          }
+        }
+      },
+      '/auth/resend-code': {
+        post: {
+          tags: ['Auth'],
+          summary: 'Reenvia o codigo de confirmacao de cadastro',
+          requestBody: jsonRequest('ForgotPasswordRequest'),
+          responses: {
+            200: jsonResponse('Codigo reenviado', 'ForgotPasswordResponse'),
+            400: jsonResponse('Payload invalido', 'ErrorResponse')
           }
         }
       },
@@ -100,6 +150,28 @@ export function createOpenApiSpec(config) {
           requestBody: jsonRequest('RespondToMfaRequest'),
           responses: {
             200: jsonResponse('MFA validado e tokens emitidos', 'AuthTokensResponse'),
+            400: jsonResponse('Codigo invalido ou payload invalido', 'ErrorResponse')
+          }
+        }
+      },
+      '/auth/mfa/associate': {
+        post: {
+          tags: ['Auth'],
+          summary: 'Inicia o cadastro de MFA TOTP e retorna o segredo',
+          requestBody: jsonRequest('MfaAssociateRequest'),
+          responses: {
+            200: jsonResponse('Segredo TOTP gerado', 'MfaAssociateResponse'),
+            400: jsonResponse('Payload invalido', 'ErrorResponse')
+          }
+        }
+      },
+      '/auth/mfa/verify': {
+        post: {
+          tags: ['Auth'],
+          summary: 'Verifica o codigo TOTP e ativa o MFA como preferencial',
+          requestBody: jsonRequest('MfaVerifyRequest'),
+          responses: {
+            200: jsonResponse('MFA ativado', 'MfaVerifyResponse'),
             400: jsonResponse('Codigo invalido ou payload invalido', 'ErrorResponse')
           }
         }
@@ -139,6 +211,13 @@ export function createOpenApiSpec(config) {
       }
     },
     components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT'
+        }
+      },
       schemas: {
         HealthResponse: objectSchema({
           status: stringSchema('ok')
@@ -159,6 +238,41 @@ export function createOpenApiSpec(config) {
         HostedUiUrlsResponse: objectSchema({
           authorizationUrl: stringSchema('https://example.auth.us-east-2.amazoncognito.com/oauth2/authorize?...'),
           logoutUrl: stringSchema('https://example.auth.us-east-2.amazoncognito.com/logout?...')
+        }),
+        MeResponse: objectSchema({
+          user: ref('AuthenticatedUser')
+        }),
+        AuthenticatedUser: objectSchema({
+          sub: stringSchema('d1cbe5a0-a0a1-70f2-ed7a-4142b909217b'),
+          username: stringSchema('admin'),
+          email: stringSchema('admin@example.com'),
+          name: stringSchema('Admin'),
+          groups: {
+            type: 'array',
+            items: { type: 'string' },
+            example: ['Admin']
+          },
+          role: stringSchema('Admin'),
+          tokenUse: stringSchema('access')
+        }),
+        SecuritySummaryResponse: objectSchema({
+          mfaAdoption: stringSchema('95%'),
+          blockedIpsToday: { type: 'integer', example: 12 },
+          activeSessions: { type: 'integer', example: 847 },
+          revokedTokensLast24h: { type: 'integer', example: 3 },
+          source: stringSchema('mock')
+        }),
+        SecurityLogsResponse: objectSchema({
+          source: stringSchema('mock'),
+          events: {
+            type: 'array',
+            items: ref('SecurityEvent')
+          }
+        }),
+        SecurityEvent: objectSchema({
+          severity: stringSchema('critical'),
+          message: stringSchema('Brute-force bloqueado - IP 192.168.1.1'),
+          age: stringSchema('12 min')
         }),
         SignUpRequest: objectSchema({
           email: stringSchema('aluno@example.com'),
@@ -199,6 +313,19 @@ export function createOpenApiSpec(config) {
           session: stringSchema('mfa-session'),
           challengeName: stringSchema('SOFTWARE_TOKEN_MFA')
         }, ['email', 'code', 'session', 'challengeName']),
+        MfaAssociateRequest: objectSchema({
+          accessToken: stringSchema('eyJ...')
+        }, ['accessToken']),
+        MfaAssociateResponse: objectSchema({
+          secretCode: stringSchema('JBSWY3DPEHPK3PXP')
+        }),
+        MfaVerifyRequest: objectSchema({
+          accessToken: stringSchema('eyJ...'),
+          code: stringSchema('123456')
+        }, ['accessToken', 'code']),
+        MfaVerifyResponse: objectSchema({
+          mfaEnabled: { type: 'boolean', example: true }
+        }),
         ForgotPasswordRequest: objectSchema({
           email: stringSchema('aluno@example.com')
         }, ['email']),
